@@ -1,0 +1,72 @@
+{{define "notifications-bell-fragment"}}
+<button class="btn btn-secondary btn-icon" style="padding: 0.5rem; position: relative;" 
+        onclick="const el = document.getElementById('notifications-dropdown'); el.style.display = el.style.display === 'block' ? 'none' : 'block';"
+        hx-get="/notifications?list_only=true" hx-target="#notifications-list" hx-swap="outerHTML"
+        title="Notifications">
+  <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+    <path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
+  </svg>
+  <span id="unread-badge" class="badge" style="position: absolute; top: -2px; right: -2px; background-color: var(--accent-purple); color: white; border-radius: 50%; padding: 0.1rem 0.35rem; font-size: 0.65rem; font-weight: 700; display: {{if gt .UnreadCount 0}}inline-block{{else}}none{{end}};">
+    {{.UnreadCount}}
+  </span>
+</button>
+
+<div id="notifications-dropdown" class="glass-panel" style="display: none; position: absolute; right: 0; top: 120%; width: 320px; border-radius: var(--radius-md); border: 1px solid var(--border-color); box-shadow: var(--shadow-lg); z-index: 1000; padding: 1rem;">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
+    <span style="font-weight: 600; font-size: 0.9rem; color: var(--text-primary);">Notifications</span>
+    <button class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" hx-delete="/notifications" hx-target="#notifications-list" hx-swap="outerHTML">Clear All</button>
+  </div>
+  
+  <div id="notifications-list">
+    <!-- Loaded dynamically -->
+  </div>
+</div>
+
+<script>
+  (function() {
+    // Dismiss notifications dropdown when clicking outside of the bell container
+    document.addEventListener('click', function(event) {
+      const dropdown = document.getElementById('notifications-dropdown');
+      const container = document.getElementById('notifications-bell-container');
+      if (dropdown && container && !container.contains(event.target)) {
+        dropdown.style.display = 'none';
+      }
+    });
+
+    // Listen to custom HX-Trigger events to update unread badge in real time
+    document.body.addEventListener('updateUnreadCount', function(evt) {
+      const badge = document.getElementById('unread-badge');
+      if (badge) {
+        const count = evt.detail.value;
+        badge.textContent = count;
+        badge.style.display = count > 0 ? 'inline-block' : 'none';
+      }
+    });
+  })();
+</script>
+{{end}}
+
+{{define "notifications-list-fragment"}}
+<div id="notifications-list" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 250px; overflow-y: auto; padding-right: 0.25rem;">
+  {{if .Notifications}}
+    {{range .Notifications}}
+      <div class="notification-item {{if not .IsRead}}unread{{end}}" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; background-color: {{if not .IsRead}}rgba(139, 92, 246, 0.08){{else}}var(--bg-secondary){{end}}; padding: 0.6rem 0.8rem; border-radius: var(--radius-sm); border: 1px solid var(--border-color); font-size: 0.8rem; transition: background-color var(--transition-fast);">
+        <div style="flex: 1; word-break: break-word; color: {{if not .IsRead}}var(--text-primary){{else}}var(--text-secondary){{end}};">
+          {{.Message}}
+        </div>
+        {{if not .IsRead}}
+          <button class="btn btn-secondary btn-icon" style="padding: 0.15rem; background: none; border: none; color: var(--text-muted); cursor: pointer;" 
+                  hx-post="/notifications/{{.ID}}/read" hx-target="#notifications-list" hx-swap="outerHTML"
+                  title="Mark as Read">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path d="M5 13l4 4L19 7"></path>
+            </svg>
+          </button>
+        {{end}}
+      </div>
+    {{end}}
+  {{else}}
+    <div style="color: var(--text-muted); text-align: center; padding: 1.5rem 0; font-size: 0.8rem;">All caught up!</div>
+  {{end}}
+</div>
+{{end}}

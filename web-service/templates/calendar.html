@@ -1,0 +1,241 @@
+{{define "title"}}Calendar - {{.Board.Title}} - Trello-lite{{end}}
+
+{{define "content"}}
+<div style="flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 1.5rem;">
+  
+  <div class="board-header" style="flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+    <div style="display: flex; align-items: center; gap: 1rem;">
+      <a href="/dashboard" class="btn btn-secondary btn-icon" title="Back to Dashboard">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7"></path></svg>
+      </a>
+      <h1 class="board-title">{{.Board.Title}} - Calendar View</h1>
+    </div>
+
+    <div style="display: flex; gap: 0.75rem;">
+      <a href="/boards/{{.Board.ID}}" class="btn btn-primary">📋 Kanban View</a>
+    </div>
+  </div>
+
+  <!-- Calendar Container -->
+  <div class="glass-panel" style="flex: 1; display: flex; flex-direction: column; border-radius: var(--radius-lg); padding: 1rem; overflow: hidden;">
+    <!-- Calendar Controls -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <div style="display: flex; gap: 0.5rem;">
+        <button id="prev-month" class="btn btn-secondary" style="padding: 0.4rem 0.8rem;">&larr; Prev</button>
+        <button id="next-month" class="btn btn-secondary" style="padding: 0.4rem 0.8rem;">Next &rarr;</button>
+      </div>
+      <h2 id="calendar-month-title" style="font-size: 1.5rem; font-weight: 700; color: var(--text-primary);">July 2026</h2>
+      <button id="today-btn" class="btn btn-secondary" style="padding: 0.4rem 0.8rem;">Today</button>
+    </div>
+
+    <!-- Calendar Grid -->
+    <div style="flex: 1; display: flex; flex-direction: column; overflow: auto;">
+      <!-- Weekday Headers -->
+      <div style="display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-weight: 600; font-size: 0.85rem; color: var(--text-secondary); border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; margin-bottom: 0.5rem;">
+        <div>Sun</div>
+        <div>Mon</div>
+        <div>Tue</div>
+        <div>Wed</div>
+        <div>Thu</div>
+        <div>Fri</div>
+        <div>Sat</div>
+      </div>
+
+      <!-- Days Grid -->
+      <div id="calendar-days-grid" style="flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(6, 1fr); gap: 2px; background-color: var(--border-color); min-height: 400px;">
+        <!-- Injected via Javascript -->
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Modal Container -->
+<div id="modal-container"></div>
+
+<style>
+  .calendar-day-cell {
+    background-color: var(--bg-secondary);
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    transition: background-color var(--transition-fast);
+  }
+  
+  .calendar-day-cell:hover {
+    background-color: var(--bg-tertiary);
+  }
+
+  .calendar-day-cell.today {
+    background-color: rgba(99, 102, 241, 0.1);
+    box-shadow: inset 0 0 0 2px var(--accent-purple);
+  }
+
+  .calendar-day-cell.other-month {
+    opacity: 0.35;
+  }
+
+  .calendar-day-num {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 0.4rem;
+  }
+
+  .calendar-day-cell.today .calendar-day-num {
+    color: var(--accent-purple);
+  }
+
+  .calendar-card-item {
+    font-size: 0.75rem;
+    padding: 0.25rem 0.4rem;
+    border-radius: var(--radius-sm);
+    margin-bottom: 0.25rem;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 500;
+    transition: transform var(--transition-fast);
+  }
+
+  .calendar-card-item:hover {
+    transform: translateY(-1px);
+  }
+</style>
+
+<script>
+  (function() {
+    // Populate cards data from server
+    const cards = [
+      {{range .Board.Lists}}
+        {{range .Cards}}
+          {{if .DueDate}}
+            {
+              id: {{.ID}},
+              title: "{{.Title}}",
+              due: "{{.DueDate.Format "2006-01-02"}}",
+              priority: "{{.Priority}}",
+              boardId: {{$.Board.ID}}
+            },
+          {{end}}
+        {{end}}
+      {{end}}
+    ];
+
+    let currentDate = new Date();
+
+    function renderCalendar() {
+      const grid = document.getElementById("calendar-days-grid");
+      const title = document.getElementById("calendar-month-title");
+      if (!grid) return;
+
+      grid.innerHTML = "";
+
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth();
+
+      // Set month title text
+      const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+      title.textContent = monthNames[month] + " " + year;
+
+      // Find first day of the month and number of days
+      const firstDayIndex = new Date(year, month, 1).getDay();
+      const totalDays = new Date(year, month + 1, 0).getDate();
+      const prevTotalDays = new Date(year, month, 0).getDate();
+
+      // Render previous month's trailing days
+      for (let i = firstDayIndex - 1; i >= 0; i--) {
+        const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(prevTotalDays - i).padStart(2, '0')}`;
+        createCell(prevTotalDays - i, true, dateStr);
+      }
+
+      // Render current month's days
+      const today = new Date();
+      for (let day = 1; day <= totalDays; day++) {
+        const isToday = today.getDate() === day && today.getMonth() === month && today.getFullYear() === year;
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        createCell(day, false, dateStr, isToday);
+      }
+
+      // Render next month's leading days to fill grid (6 rows * 7 columns = 42 cells)
+      const totalCellsFilled = firstDayIndex + totalDays;
+      const remainingCells = 42 - totalCellsFilled;
+      for (let i = 1; i <= remainingCells; i++) {
+        const dateStr = `${year}-${String(month + 2).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+        createCell(i, true, dateStr);
+      }
+
+      function createCell(num, isOtherMonth, dateString, isToday = false) {
+        const cell = document.createElement("div");
+        cell.className = "calendar-day-cell";
+        if (isOtherMonth) cell.classList.add("other-month");
+        if (isToday) cell.classList.add("today");
+
+        const numSpan = document.createElement("span");
+        numSpan.className = "calendar-day-num";
+        numSpan.textContent = num;
+        cell.appendChild(numSpan);
+
+        // Filter and display cards due on this day
+        const dayCards = cards.filter(c => c.due === dateString);
+        dayCards.forEach(c => {
+          const cardDiv = document.createElement("div");
+          cardDiv.className = "calendar-card-item";
+          cardDiv.textContent = c.title;
+
+          // Style based on priority
+          if (c.priority === "Critical") {
+            cardDiv.style.backgroundColor = "rgba(239, 68, 68, 0.25)";
+            cardDiv.style.color = "#f87171";
+            cardDiv.style.border = "1px solid rgba(239, 68, 68, 0.5)";
+          } else if (c.priority === "High") {
+            cardDiv.style.backgroundColor = "rgba(249, 115, 22, 0.25)";
+            cardDiv.style.color = "#fb923c";
+            cardDiv.style.border = "1px solid rgba(249, 115, 22, 0.5)";
+          } else if (c.priority === "Medium") {
+            cardDiv.style.backgroundColor = "rgba(59, 130, 246, 0.25)";
+            cardDiv.style.color = "#60a5fa";
+            cardDiv.style.border = "1px solid rgba(59, 130, 246, 0.5)";
+          } else {
+            cardDiv.style.backgroundColor = "rgba(156, 163, 175, 0.25)";
+            cardDiv.style.color = "#d1d5db";
+            cardDiv.style.border = "1px solid rgba(156, 163, 175, 0.5)";
+          }
+
+          // Trigger Edit Modal on click
+          cardDiv.addEventListener("click", (e) => {
+            e.stopPropagation();
+            htmx.ajax("GET", `/boards/${c.boardId}/cards/${c.id}/edit`, {
+              target: "#modal-container"
+            });
+          });
+
+          cell.appendChild(cardDiv);
+        });
+
+        grid.appendChild(cell);
+      }
+    }
+
+    document.getElementById("prev-month").addEventListener("click", () => {
+      currentDate.setMonth(currentDate.getMonth() - 1);
+      renderCalendar();
+    });
+
+    document.getElementById("next-month").addEventListener("click", () => {
+      currentDate.setMonth(currentDate.getMonth() + 1);
+      renderCalendar();
+    });
+
+    document.getElementById("today-btn").addEventListener("click", () => {
+      currentDate = new Date();
+      renderCalendar();
+    });
+
+    renderCalendar();
+  })();
+</script>
+{{end}}

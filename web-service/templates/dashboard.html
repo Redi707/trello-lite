@@ -1,0 +1,78 @@
+{{define "title"}}Dashboard - Trello-lite{{end}}
+
+{{define "content"}}
+<div class="dashboard-container">
+  
+  <div class="dashboard-title-row">
+    <div>
+      <h1 style="font-size: 2rem; font-weight: 700;">My Boards</h1>
+      <p style="color: var(--text-secondary); margin-top: 0.25rem;">Select a board to manage lists and tasks</p>
+    </div>
+    <button hx-get="/boards/new" hx-target="#modal-container" class="btn btn-primary">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>
+      Create New Board
+    </button>
+  </div>
+
+  <div id="boards-list" class="boards-grid">
+    {{template "boards-list-fragment" .}}
+  </div>
+
+  {{if .ArchivedBoards}}
+  <div style="margin-top: 3rem; border-top: 1px solid var(--border-color); padding-top: 2rem;">
+    <h2 style="font-size: 1.5rem; font-weight: 600; margin-bottom: 1rem; color: var(--text-secondary);">Archived Boards</h2>
+    <div class="boards-grid">
+      {{range .ArchivedBoards}}
+        <div class="board-card glass-panel" style="position: relative; cursor: default; display: flex; flex-direction: column; justify-content: space-between; min-height: 120px;">
+          <div>
+            <span class="board-card-title" style="color: var(--text-muted);">{{.Title}}</span>
+            <span class="board-card-meta">Archived</span>
+          </div>
+          <button hx-post="/boards/{{.ID}}/restore" class="btn btn-secondary" style="margin-top: 0.75rem; padding: 0.35rem 0.6rem; font-size: 0.75rem; width: fit-content; align-self: flex-start;">Restore Board</button>
+        </div>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+
+</div>
+
+<!-- Modal Container -->
+<div id="modal-container"></div>
+{{end}}
+
+{{define "boards-list-fragment"}}
+  {{if .Boards}}
+    {{range .Boards}}
+      <a href="/boards/{{.ID}}" class="board-card glass-panel">
+        <span class="board-card-title">{{.Title}}</span>
+        <span class="board-card-meta">Created on {{.CreatedAt.Format "Jan 02, 2006"}}</span>
+      </a>
+    {{end}}
+  {{else}}
+    <div class="glass-panel" style="grid-column: 1 / -1; padding: 3rem; text-align: center; border-radius: var(--radius-md); border: 1px dashed var(--border-color);">
+      <p style="color: var(--text-secondary); font-size: 1.125rem; margin-bottom: 1.5rem;">You don't have any boards yet.</p>
+      <button hx-get="/boards/new" hx-target="#modal-container" class="btn btn-secondary">Create Your First Board</button>
+    </div>
+  {{end}}
+{{end}}
+
+{{define "new-board-modal"}}
+<div class="modal-overlay" id="board-modal">
+  <div class="modal-content glass-panel">
+    <div class="modal-header">Create New Board</div>
+    
+    <form hx-post="/boards" hx-target="#boards-list" hx-swap="innerHTML" hx-on::after-request="document.getElementById('board-modal').remove()" onclick="event.stopPropagation()">
+      <div style="margin-bottom: 1.5rem;">
+        <label for="board-title">Board Title</label>
+        <input type="text" id="board-title" name="title" required placeholder="e.g. Sprint Backlog" autofocus>
+      </div>
+      
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('board-modal').remove()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Board</button>
+      </div>
+    </form>
+  </div>
+</div>
+{{end}}

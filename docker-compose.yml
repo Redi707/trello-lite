@@ -1,0 +1,94 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: trello-redis
+    ports:
+      - "6379:6379"
+    restart: always
+
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: user-service
+    environment:
+      - PORT=8081
+      - DATABASE_URL=/data/user.db
+      - JWT_SECRET=supersecretkey
+    volumes:
+      - user_data:/data
+    restart: always
+
+  board-service:
+    build:
+      context: ./board-service
+      dockerfile: Dockerfile
+    container_name: board-service
+    environment:
+      - PORT=8082
+      - DATABASE_URL=/data/board.db
+      - REDIS_ADDR=redis:6379
+      - REDIS_STREAM_NAME=due-date-events
+    volumes:
+      - board_data:/data
+    depends_on:
+      - redis
+    restart: always
+
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: notification-service
+    environment:
+      - PORT=8084
+      - DATABASE_URL=/data/notification.db
+      - REDIS_ADDR=redis:6379
+      - REDIS_STREAM_NAME=due-date-events
+      - REDIS_GROUP_NAME=notification-group
+      - REDIS_CONSUMER_NAME=notification-consumer-1
+    volumes:
+      - notification_data:/data
+    depends_on:
+      - redis
+    restart: always
+
+  web-service:
+    build:
+      context: ./web-service
+      dockerfile: Dockerfile
+    container_name: web-service
+    environment:
+      - PORT=8083
+      - USER_SERVICE_URL=http://user-service:8081
+      - BOARD_SERVICE_URL=http://board-service:8082
+      - NOTIFICATION_SERVICE_URL=http://notification-service:8084
+    restart: always
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - USER_SERVICE_URL=http://user-service:8081
+      - BOARD_SERVICE_URL=http://board-service:8082
+      - WEB_SERVICE_URL=http://web-service:8083
+      - NOTIFICATION_SERVICE_URL=http://notification-service:8084
+      - JWT_SECRET=supersecretkey
+    depends_on:
+      - user-service
+      - board-service
+      - web-service
+      - notification-service
+    restart: always
+
+volumes:
+  user_data:
+  board_data:
+  notification_data:

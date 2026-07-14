@@ -1,0 +1,510 @@
+{{define "title"}}{{.Board.Title}} - Trello-lite{{end}}
+
+{{define "content"}}
+<div style="flex: 1; display: flex; flex-direction: column; overflow: hidden;">
+  
+  <div class="board-header" style="flex-wrap: wrap; gap: 1rem;">
+    <div style="display: flex; align-items: center; gap: 1rem;">
+      <a href="/dashboard" class="btn btn-secondary btn-icon" title="Back to Dashboard">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7"></path></svg>
+      </a>
+      <h1 class="board-title">{{.Board.Title}}</h1>
+      <button hx-post="/boards/{{.Board.ID}}/archive" 
+              hx-confirm="Are you sure you want to archive this board? You can restore it later from the dashboard." 
+              class="btn btn-secondary btn-icon" 
+              style="padding: 0.25rem; background: none; border: none; color: var(--text-muted);" 
+              title="Archive Board">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+      </button>
+    </div>
+
+    <!-- Filter by Label -->
+    <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+      <span style="font-size: 0.8rem; color: var(--text-secondary); font-weight: 500;">Filter by:</span>
+      <button onclick="filterCardsByLabel('all')" class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">All</button>
+      {{range .Labels}}
+        <button onclick="filterCardsByLabel('{{.Name}}')" class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; border-left: 4px solid {{.Color}};">{{.Name}}</button>
+      {{end}}
+      <button hx-get="/boards/{{.Board.ID}}/members" hx-target="#modal-container" class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; border: 1px dashed var(--accent-purple); margin-left: 1rem;">👥 Members</button>
+      <button hx-get="/boards/{{.Board.ID}}/archived-cards" hx-target="#modal-container" class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; border: 1px dashed var(--text-muted); margin-left: 0.5rem;">📦 Archive</button>
+      <a href="/boards/{{.Board.ID}}/calendar" class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; border: 1px dashed var(--accent-blue); margin-left: 0.5rem; text-decoration: none; display: inline-flex; align-items: center;">📅 Calendar</a>
+      <a href="/boards/{{.Board.ID}}/analytics" class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; border: 1px dashed var(--accent-purple); margin-left: 0.5rem; text-decoration: none; display: inline-flex; align-items: center;">📊 Analytics</a>
+    </div>
+    
+    <div>
+      <span style="font-size: 0.875rem; color: var(--text-secondary); margin-right: 1rem;">Board ID: <strong>{{.Board.ID}}</strong></span>
+    </div>
+  </div>
+
+  <div id="board-workspace-container" class="board-workspace" data-board-id="{{.Board.ID}}">
+    <!-- Render Lists -->
+    {{template "board-workspace-fragment" .}}
+  </div>
+
+</div>
+
+<!-- Global Modal Container -->
+<div id="modal-container"></div>
+
+<script>
+  (function() {
+    function initSortables() {
+      const workspace = document.getElementById("board-workspace-container");
+      if (!workspace) return;
+      const boardId = workspace.getAttribute("data-board-id");
+      
+      document.querySelectorAll(".cards-container").forEach(container => {
+        if (container.classList.contains("sortable-initialized")) return;
+        container.classList.add("sortable-initialized");
+
+        new Sortable(container, {
+          group: "cards-shared",
+          animation: 150,
+          ghostClass: "card-ghost",
+          dragClass: "card-dragging",
+          onEnd: function(evt) {
+            const toListIdStr = evt.to.id.replace("cards-list-", "");
+            const cardIds = Array.from(evt.to.children).map(child => child.id.replace("card-", ""));
+            
+            htmx.ajax("POST", "/boards/" + boardId + "/lists/" + toListIdStr + "/reorder", {
+              values: {
+                card_ids: cardIds.join(",")
+              },
+              target: "#board-workspace-container",
+              swap: "innerHTML"
+            });
+          }
+        });
+      });
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initSortables);
+    } else {
+      initSortables();
+    }
+
+    document.addEventListener("htmx:afterSwap", initSortables);
+
+    window.filterCardsByLabel = function(labelName) {
+      console.log("Filtering cards by label: " + labelName);
+      document.querySelectorAll(".task-card").forEach(card => {
+        if (labelName === "all") {
+          card.style.display = "";
+          return;
+        }
+        
+        let hasLabel = false;
+        card.querySelectorAll(".card-label-badge").forEach(badge => {
+          if (badge.textContent.trim() === labelName) {
+            hasLabel = true;
+          }
+        });
+        
+        if (hasLabel) {
+          card.style.display = "";
+        } else {
+          card.style.display = "none";
+        }
+      });
+    };
+
+    // Initialize Real-time Board Sync (SSE)
+    const workspace = document.getElementById("board-workspace-container");
+    if (workspace) {
+      const boardId = workspace.getAttribute("data-board-id");
+      const eventSource = new EventSource("/boards/" + boardId + "/live");
+      
+      eventSource.onmessage = function(event) {
+        if (event.data === "updated") {
+          console.log("Real-time SSE event received, updating board workspace...");
+          htmx.ajax("GET", "/boards/" + boardId, {
+            target: "#board-workspace-container",
+            swap: "innerHTML"
+          });
+        }
+      };
+
+      // Close the EventSource when the workspace is cleaned up/navigated away
+      document.addEventListener("htmx:beforeCleanupElement", function(evt) {
+        if (evt.target === workspace) {
+          console.log("Closing SSE connection for board " + boardId);
+          eventSource.close();
+        }
+      });
+    }
+  })();
+</script>
+{{end}}
+
+{{define "board-workspace-fragment"}}
+  {{$board := .Board}}
+  
+  {{range .Board.Lists}}
+    <div class="kanban-column" id="column-{{.ID}}">
+      <div class="column-header">
+        <span class="column-title">{{.Title}}</span>
+        {{if eq .Title "To Do"}}
+        <button hx-get="/boards/{{$board.ID}}/lists/{{.ID}}/cards/new" hx-target="#modal-container" class="btn btn-secondary btn-icon" style="padding: 0.25rem;" title="Add Card">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>
+        </button>
+        {{end}}
+      </div>
+
+      <div class="cards-container" id="cards-list-{{.ID}}">
+        {{range .Cards}}
+          {{template "card-fragment" map "Card" . "BoardID" $board.ID}}
+        {{end}}
+      </div>
+    </div>
+  {{end}}
+{{end}}
+
+{{define "add-list-trigger"}}
+<div class="add-column-button" hx-get="/boards/{{.ID}}/lists/new" hx-target="#add-list-container" hx-swap="innerHTML">
+  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="margin-right: 0.5rem;"><path d="M12 5v14M5 12h14"></path></svg>
+  Add Another List
+</div>
+{{end}}
+
+{{define "add-list-form"}}
+<div class="glass-panel" style="width: 300px; padding: 1rem; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+  <form hx-post="/boards/{{.ID}}/lists" hx-target="#board-workspace-container" hx-swap="innerHTML">
+    <div style="margin-bottom: 0.75rem;">
+      <input type="text" name="title" required placeholder="Enter list title..." autofocus style="background-color: var(--bg-primary);">
+    </div>
+    <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+      <button type="button" class="btn btn-secondary" style="padding: 0.5rem 0.75rem;" hx-get="/boards/{{.ID}}/lists/cancel-add" hx-target="#add-list-container" hx-swap="innerHTML">Cancel</button>
+      <button type="submit" class="btn btn-primary" style="padding: 0.5rem 0.75rem;">Add List</button>
+    </div>
+  </form>
+</div>
+{{end}}
+
+{{define "card-fragment"}}
+<div class="task-card glass-panel" id="card-{{.Card.ID}}" hx-get="/boards/{{.BoardID}}/cards/{{.Card.ID}}/edit" hx-target="#modal-container">
+  <div class="card-labels-container">
+    {{range .Card.Labels}}
+      <span class="card-label-badge" style="background-color: {{.Color}};">{{.Name}}</span>
+    {{end}}
+  </div>
+
+  <div class="task-card-title">{{.Card.Title}}</div>
+  
+  {{if .Card.Description}}
+  <div class="task-card-desc">{{.Card.Description}}</div>
+  {{end}}
+  
+  <div class="task-card-meta" style="display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; align-items: center; margin-top: 0.75rem;">
+    <span style="font-size: 0.75rem; color: var(--text-muted);">#{{.Card.ID}}</span>
+    <div style="display: flex; gap: 0.35rem; align-items: center;">
+      {{if eq .Card.Priority "Critical"}}
+        <span class="priority-badge priority-critical" title="Critical Priority">🔥 Critical</span>
+      {{else if eq .Card.Priority "High"}}
+        <span class="priority-badge priority-high" title="High Priority">⚠️ High</span>
+      {{else if eq .Card.Priority "Medium"}}
+        <span class="priority-badge priority-medium" title="Medium Priority">⚡ Medium</span>
+      {{else if eq .Card.Priority "Low"}}
+        <span class="priority-badge priority-low" title="Low Priority">⬇️ Low</span>
+      {{end}}
+      {{if .Card.DueDate}}
+        <span class="due-badge {{if isOverdue .Card.DueDate}}overdue{{end}}">
+          📅 {{formatDate .Card.DueDate}}
+        </span>
+      {{end}}
+      {{if .Card.AssignedUserID}}
+        <span class="assignee-badge" title="Assigned: {{getUserEmail .Card.AssignedUserID $.UserMap}}" style="background-color: var(--bg-tertiary); color: var(--text-primary); padding: 0.15rem 0.4rem; border-radius: var(--radius-sm); font-size: 0.7rem; display: inline-flex; align-items: center; gap: 0.25rem;">
+          👤 {{getUserEmail .Card.AssignedUserID $.UserMap}}
+        </span>
+      {{end}}
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "card-modal"}}
+<div class="modal-overlay" id="card-modal-dialog">
+  <div class="modal-content glass-panel" onclick="event.stopPropagation()" style="max-height: 90vh; overflow-y: auto; width: 500px;">
+    <div class="modal-header">{{if .IsEdit}}Edit Card #{{.Card.ID}}{{else}}Create Card{{end}}</div>
+    
+    <form hx-post="/boards/{{.BoardID}}/{{if .IsEdit}}cards/{{.Card.ID}}{{else}}cards{{end}}" 
+          hx-target="#board-workspace-container" 
+          hx-swap="innerHTML"
+          hx-on::after-request="document.getElementById('card-modal-dialog').remove()">
+      
+      {{if not .IsEdit}}
+      <input type="hidden" name="list_id" value="{{.ListID}}">
+      {{else}}
+      <input type="hidden" name="list_id" value="{{.Card.ListID}}">
+      {{end}}
+
+      <div style="margin-bottom: 1.25rem;">
+        <label for="card-title">Card Title</label>
+        <input type="text" id="card-title" name="title" required placeholder="What needs to be done?" value="{{if .IsEdit}}{{.Card.Title}}{{end}}" autofocus>
+      </div>
+
+      <div style="margin-bottom: 1.25rem;">
+        <label for="card-desc">Description</label>
+        <textarea id="card-desc" name="description" placeholder="Add details..." rows="3">{{if .IsEdit}}{{.Card.Description}}{{end}}</textarea>
+      </div>
+
+      <div style="margin-bottom: 1.25rem;">
+        <label for="card-assignee">Assignee</label>
+        <select id="card-assignee" name="assigned_user_id">
+          <option value="0">Unassigned</option>
+          {{$card := .Card}}
+          {{range .Users}}
+            <option value="{{.ID}}" {{if isSelectedUser .ID $card}}selected{{end}}>{{.Email}}</option>
+          {{end}}
+        </select>
+      </div>
+
+      <div style="margin-bottom: 1.25rem;">
+        <label for="card-priority">Priority</label>
+        <select id="card-priority" name="priority">
+          <option value="Low" {{if and .IsEdit (eq .Card.Priority "Low")}}selected{{end}}>Low</option>
+          <option value="Medium" {{if or (not .IsEdit) (eq .Card.Priority "Medium")}}selected{{end}}>Medium</option>
+          <option value="High" {{if and .IsEdit (eq .Card.Priority "High")}}selected{{end}}>High</option>
+          <option value="Critical" {{if and .IsEdit (eq .Card.Priority "Critical")}}selected{{end}}>Critical</option>
+        </select>
+      </div>
+
+      <div style="margin-bottom: 1.5rem;">
+        <label for="card-due">Due Date</label>
+        <input type="date" id="card-due" name="due_date" value="{{if and .IsEdit .Card.DueDate}}{{formatInputDate .Card.DueDate}}{{end}}">
+      </div>
+
+      <div style="margin-bottom: 1.25rem;">
+        <label>Labels</label>
+        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem;">
+          {{$cardLabels := .Card.Labels}}
+          {{range $label := .Labels}}
+            <label style="display: inline-flex; align-items: center; gap: 0.35rem; background-color: {{$label.Color}}; padding: 0.25rem 0.5rem; border-radius: var(--radius-sm); color: #fff; cursor: pointer; font-size: 0.75rem; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,0.5);">
+              <input type="checkbox" name="label_ids" value="{{$label.ID}}" style="width: auto; margin: 0;"
+                {{range $cardLabels}}{{if eq .ID $label.ID}}checked{{end}}{{end}}>
+              {{$label.Name}}
+            </label>
+          {{end}}
+        </div>
+      </div>
+      
+      <div class="modal-actions" style="justify-content: space-between; width: 100%;">
+        <div>
+          {{if .IsEdit}}
+          <button type="button" class="btn btn-secondary" 
+                  hx-post="/boards/{{.BoardID}}/cards/{{.Card.ID}}/archive" 
+                  hx-target="#board-workspace-container"
+                  hx-swap="innerHTML"
+                  hx-on::after-request="document.getElementById('card-modal-dialog').remove()"
+                  style="margin-right: 0.5rem;">
+            Archive
+          </button>
+          <button type="button" class="btn btn-danger" 
+                  hx-delete="/boards/{{.BoardID}}/cards/{{.Card.ID}}" 
+                  hx-target="#board-workspace-container"
+                  hx-swap="innerHTML"
+                  hx-on::after-request="document.getElementById('card-modal-dialog').remove()">
+            Delete Card
+          </button>
+          {{end}}
+        </div>
+        
+        <div style="display: flex; gap: 0.75rem;">
+          <button type="button" class="btn btn-secondary" onclick="document.getElementById('card-modal-dialog').remove()">Cancel</button>
+          <button type="submit" class="btn btn-primary">
+            {{if .IsEdit}}Save Changes{{else}}Add Card{{end}}
+          </button>
+        </div>
+      </div>
+    </form>
+
+    {{if .IsEdit}}
+    <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-color);">
+      <label style="margin-bottom: 0.5rem;">Board Labels Manager</label>
+      
+      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+        {{range .Labels}}
+          <div style="display: inline-flex; align-items: center; gap: 0.35rem; background-color: {{.Color}}; padding: 0.2rem 0.4rem; border-radius: var(--radius-sm); font-size: 0.7rem; color: #fff; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,0.5);">
+            {{.Name}}
+            <button type="button" 
+                    hx-delete="/boards/{{$.BoardID}}/cards/{{$.Card.ID}}/labels/{{.ID}}" 
+                    hx-target="#card-modal-dialog"
+                    hx-swap="outerHTML"
+                    style="background: none; border: none; color: #fff; font-weight: bold; cursor: pointer; font-size: 0.75rem; padding: 0; line-height: 1; margin-left: 0.25rem;">×</button>
+          </div>
+        {{end}}
+      </div>
+      
+      <div style="display: flex; gap: 0.5rem; align-items: center;">
+        <input type="text" id="new-label-name" placeholder="New label name..." style="padding: 0.4rem; font-size: 0.8rem; flex: 1;">
+        <input type="color" id="new-label-color" value="#3b82f6" style="width: 40px; height: 32px; padding: 0; cursor: pointer; border-radius: 4px; border: none; background: none;">
+        <button type="button" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;"
+                hx-vals='js:{name: document.getElementById("new-label-name").value, color: document.getElementById("new-label-color").value}'
+                hx-post="/boards/{{.BoardID}}/cards/{{.Card.ID}}/labels/new"
+                hx-target="#card-modal-dialog"
+                hx-swap="outerHTML">Add Label</button>
+      </div>
+    </div>
+
+    <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 1.5rem 0;">
+    <div class="comments-section">
+      <h3 style="font-size: 1rem; margin-bottom: 0.75rem; color: var(--text-primary);">Comments</h3>
+      
+      <div id="comments-list-container" style="margin-bottom: 1rem;">
+        {{template "comments-list-fragment" .}}
+      </div>
+      
+      <form hx-post="/boards/{{.BoardID}}/cards/{{.Card.ID}}/comments" hx-target="#comments-list" hx-swap="outerHTML" hx-on::after-request="this.reset()" class="comment-form" style="display: flex; flex-direction: column; gap: 0.5rem;">
+        <textarea name="text" required placeholder="Write a comment..." rows="2" style="background-color: var(--bg-primary); resize: none;"></textarea>
+        <button type="submit" class="btn btn-secondary" style="padding: 0.4rem 1rem; align-self: flex-end; font-size: 0.8rem;">Post Comment</button>
+      </form>
+    </div>
+    {{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "comments-list-fragment"}}
+<div id="comments-list" style="display: flex; flex-direction: column; gap: 0.75rem; max-height: 200px; overflow-y: auto; padding-right: 0.25rem;">
+  {{if .Comments}}
+    {{range .Comments}}
+      <div class="comment-bubble" style="background-color: var(--bg-secondary); padding: 0.6rem 0.8rem; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
+        <div style="display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.25rem;">
+          <strong>{{.UserEmail}}</strong>
+          <span>{{formatDate .CreatedAt}}</span>
+        </div>
+        <div style="font-size: 0.825rem; word-break: break-word;">{{.Text}}</div>
+      </div>
+    {{end}}
+  {{else}}
+    <div style="font-size: 0.8rem; color: var(--text-muted); text-align: center; padding: 1rem 0;">No comments yet.</div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "members-modal"}}
+<div class="modal-overlay" id="members-modal-dialog">
+  <div class="modal-content glass-panel" onclick="event.stopPropagation()" style="max-height: 90vh; overflow-y: auto; width: 500px;">
+    <div class="modal-header">Board Members & Sharing</div>
+    
+    <div style="margin-bottom: 1.5rem;">
+      <label>Current Members</label>
+      <div style="display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.5rem;">
+        <!-- Owner -->
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0.75rem; background-color: rgba(31,41,55,0.4); border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
+          <div>
+            <span style="font-weight: 500;">{{getUserEmailFromID .Board.OwnerID .UserMap}}</span>
+            <span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 0.5rem;">(Owner)</span>
+          </div>
+        </div>
+        <!-- Shared Members -->
+        {{$isOwner := .IsOwner}}
+        {{$boardID := .Board.ID}}
+        {{range .Members}}
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0.75rem; background-color: rgba(31,41,55,0.2); border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
+            <div>
+              <span style="font-weight: 500;">{{getUserEmailFromID .UserID $.UserMap}}</span>
+              <span style="font-size: 0.75rem; color: var(--accent-purple); font-weight: 600; text-transform: uppercase; margin-left: 0.5rem;">{{.Role}}</span>
+            </div>
+            {{if $isOwner}}
+              <button class="btn btn-danger" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;"
+                      hx-delete="/boards/{{$boardID}}/members/{{.UserID}}"
+                      hx-target="#members-modal-dialog"
+                      hx-swap="outerHTML">Remove</button>
+            {{end}}
+          </div>
+        {{end}}
+      </div>
+    </div>
+
+    {{if .IsOwner}}
+    <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-color);">
+      <label>Add Member</label>
+      <div style="display: flex; gap: 0.5rem; align-items: center;">
+        <select id="new-member-user-id" style="flex: 1; padding: 0.4rem;">
+          <option value="0">Select user...</option>
+          {{$ownerID := .Board.OwnerID}}
+          {{$members := .Members}}
+          {{range .Users}}
+            <!-- Exclude owner and existing members -->
+            {{$exists := false}}
+            {{if eq .ID $ownerID}}{{$exists = true}}{{end}}
+            {{range $members}}
+              {{if eq .UserID $.ID}}{{$exists = true}}{{end}}
+            {{end}}
+            {{if not $exists}}
+              <option value="{{.ID}}">{{.Email}}</option>
+            {{end}}
+          {{end}}
+        </select>
+        <select id="new-member-role" style="width: 120px; padding: 0.4rem;">
+          <option value="admin">Admin</option>
+          <option value="member">Member</option>
+          <option value="guest">Guest</option>
+        </select>
+        <button type="button" class="btn btn-primary" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;"
+                hx-vals='js:{user_id: document.getElementById("new-member-user-id").value, role: document.getElementById("new-member-role").value}'
+                hx-post="/boards/{{.Board.ID}}/members"
+                hx-target="#members-modal-dialog"
+                hx-swap="outerHTML">Add</button>
+      </div>
+    </div>
+    {{end}}
+
+    <div class="modal-actions" style="margin-top: 1.5rem; display: flex; justify-content: flex-end;">
+      <button class="btn btn-secondary" onclick="document.getElementById('members-modal-dialog').remove()">Close</button>
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "archived-cards-modal"}}
+<div class="modal-overlay" id="archived-cards-modal-dialog">
+  <div class="modal-content glass-panel" onclick="event.stopPropagation()" style="max-height: 90vh; overflow-y: auto; width: 600px;">
+    <div class="modal-header">Archived Cards</div>
+    
+    <div style="margin-bottom: 1.5rem;">
+      {{if .ArchivedCards}}
+        <div style="display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.5rem;">
+          {{$boardID := .BoardID}}
+          {{range .ArchivedCards}}
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; background-color: rgba(31,41,55,0.4); border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
+              <div>
+                <div style="font-weight: 500; font-size: 0.9rem;">{{.Title}}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">
+                  ID: #{{.ID}} | List ID: {{.ListID}}
+                </div>
+              </div>
+              <div style="display: flex; gap: 0.5rem;">
+                <button class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;"
+                        hx-post="/boards/{{$boardID}}/cards/{{.ID}}/restore"
+                        hx-target="#board-workspace-container"
+                        hx-swap="innerHTML"
+                        hx-on::after-request="document.getElementById('archived-cards-modal-dialog').remove()">
+                  Restore
+                </button>
+                <button class="btn btn-danger" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;"
+                        hx-delete="/boards/{{$boardID}}/cards/{{.ID}}"
+                        hx-target="#board-workspace-container"
+                        hx-swap="innerHTML"
+                        hx-confirm="Are you sure you want to permanently delete this card? This action is irreversible."
+                        hx-on::after-request="document.getElementById('archived-cards-modal-dialog').remove()">
+                  Delete
+                </button>
+              </div>
+            </div>
+          {{end}}
+        </div>
+      {{else}}
+        <div style="text-align: center; color: var(--text-muted); padding: 2rem 0; font-size: 0.9rem;">
+          No cards archived on this board.
+        </div>
+      {{end}}
+    </div>
+
+    <div class="modal-actions" style="display: flex; justify-content: flex-end;">
+      <button class="btn btn-secondary" onclick="document.getElementById('archived-cards-modal-dialog').remove()">Close</button>
+    </div>
+  </div>
+</div>
+{{end}}

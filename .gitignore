@@ -1,0 +1,27 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+api-gateway/api-gateway
+board-service/board-service
+notification-service/notification-service
+user-service/user-service
+web-service/web-service
+
+# Databases
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+data/
+
+# IDEs and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

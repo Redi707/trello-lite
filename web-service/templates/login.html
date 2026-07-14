@@ -1,0 +1,79 @@
+{{define "title"}}Sign In - Trello-lite{{end}}
+
+{{define "content"}}
+<div class="auth-wrapper">
+  <div class="auth-card glass-panel" id="auth-container">
+    {{if .RegisterMode}}
+      {{template "register-form" .}}
+    {{else}}
+      {{template "login-form" .}}
+    {{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "login-form"}}
+<div class="auth-header">
+  <h1>Welcome to Trello-lite</h1>
+  <p>Please enter your credentials to log in</p>
+</div>
+
+{{if .Error}}
+<div class="alert-error">{{.Error}}</div>
+{{end}}
+
+<form hx-post="/login" hx-target="#auth-container" hx-swap="innerHTML">
+  <div style="margin-bottom: 1.5rem;">
+    <label for="email">Email Address</label>
+    <input type="email" id="email" name="email" required placeholder="name@domain.com" value="{{.Email}}">
+  </div>
+  
+  <div style="margin-bottom: 2rem;">
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" required placeholder="••••••••">
+  </div>
+  
+  <button type="submit" class="btn btn-primary" style="width: 100%;">Sign In</button>
+</form>
+
+<div class="auth-toggle">
+  Don't have an account? 
+  <a href="/register" hx-get="/register" hx-target="#auth-container" hx-push-url="true" hx-swap="innerHTML">Register here</a>
+</div>
+{{end}}
+
+{{define "register-form"}}
+<div class="auth-header">
+  <h1>Create Account</h1>
+  <p>Register a new user account below</p>
+</div>
+
+{{if .Error}}
+<div class="alert-error">{{.Error}}</div>
+{{end}}
+
+{{if .Success}}
+<div class="alert-success" style="padding: 0.75rem 1rem; background-color: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.3); color: #34d399; border-radius: var(--radius-sm); font-size: 0.875rem; margin-bottom: 1.5rem; text-align: center;">
+  Registration successful! You can now log in.
+</div>
+{{end}}
+
+<form hx-post="/register" hx-target="#auth-container" hx-swap="innerHTML">
+  <div style="margin-bottom: 1.5rem;">
+    <label for="email">Email Address</label>
+    <input type="email" id="email" name="email" required placeholder="name@domain.com" value="{{.Email}}">
+  </div>
+  
+  <div style="margin-bottom: 1.5rem;">
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" required placeholder="At least 6 characters">
+  </div>
+  
+  <button type="submit" class="btn btn-primary" style="width: 100%;">Create Account</button>
+</form>
+
+<div class="auth-toggle">
+  Already have an account? 
+  <a href="/login" hx-get="/login" hx-target="#auth-container" hx-push-url="true" hx-swap="innerHTML">Sign in here</a>
+</div>
+{{end}}

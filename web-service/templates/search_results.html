@@ -1,0 +1,56 @@
+<div class="glass-panel" id="search-results-popover-container" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; margin-top: 0.5rem; border-radius: var(--radius-md); padding: 1rem; box-shadow: var(--shadow-lg); max-height: 400px; overflow-y: auto;">
+  <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; margin-bottom: 0.75rem;">
+    <span style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);">Search Results</span>
+    <button onclick="document.getElementById('search-results-popover-container').remove(); document.getElementById('global-search').value=''" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.85rem;">Clear</button>
+  </div>
+
+  <div id="search-results-popover" style="display: flex; flex-direction: column; gap: 1rem;">
+    <!-- Boards -->
+    {{if .Boards}}
+      <div>
+        <h4 style="font-size: 0.75rem; text-transform: uppercase; color: var(--accent-purple); font-weight: 700; margin-bottom: 0.35rem;">Boards</h4>
+        <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+          {{range .Boards}}
+            <a href="/boards/{{.ID}}" style="display: block; padding: 0.35rem 0.5rem; font-size: 0.825rem; color: var(--text-primary); text-decoration: none; border-radius: 4px; background-color: rgba(255,255,255,0.03);" onclick="document.getElementById('search-results-popover-container').remove(); document.getElementById('global-search').value=''">
+              📁 {{.Title}}
+            </a>
+          {{end}}
+        </div>
+      </div>
+    {{end}}
+
+    <!-- Cards -->
+    {{if .Cards}}
+      <div>
+        <h4 style="font-size: 0.75rem; text-transform: uppercase; color: var(--accent-blue); font-weight: 700; margin-bottom: 0.35rem;">Cards</h4>
+        <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+          {{range .Cards}}
+            <a href="/boards/{{.BoardID}}?card_id={{.ID}}" style="display: block; padding: 0.35rem 0.5rem; font-size: 0.825rem; color: var(--text-primary); text-decoration: none; border-radius: 4px; background-color: rgba(255,255,255,0.03);" onclick="document.getElementById('search-results-popover-container').remove(); document.getElementById('global-search').value=''">
+              📋 {{.Title}} <span style="font-size: 0.7rem; color: var(--text-muted); float: right;">View Task &rarr;</span>
+            </a>
+          {{end}}
+        </div>
+      </div>
+    {{end}}
+
+    <!-- Comments -->
+    {{if .Comments}}
+      <div>
+        <h4 style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-secondary); font-weight: 700; margin-bottom: 0.35rem;">Comments</h4>
+        <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+          {{range .Comments}}
+            <a href="/boards/{{.BoardID}}?card_id={{.CardID}}" style="display: block; padding: 0.35rem 0.5rem; font-size: 0.825rem; color: var(--text-primary); text-decoration: none; border-radius: 4px; background-color: rgba(255,255,255,0.03);" onclick="document.getElementById('search-results-popover-container').remove(); document.getElementById('global-search').value=''">
+              💬 "{{.Text}}" <span style="font-size: 0.7rem; color: var(--text-muted); float: right;">View Task &rarr;</span>
+            </a>
+          {{end}}
+        </div>
+      </div>
+    {{end}}
+
+    {{if not (or .Boards (or .Cards .Comments))}}
+      <div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 1rem 0;">
+        No matches found.
+      </div>
+    {{end}}
+  </div>
+</div>

@@ -1,0 +1,76 @@
+{{define "layout"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{block "title" .}}Trello-lite{{end}}</title>
+  
+  {{if .CSRFToken}}
+  <meta name="csrf-token" content="{{.CSRFToken}}">
+  {{end}}
+  
+  <link rel="stylesheet" href="/static/index.css?v=2">
+  
+  <!-- Load HTMX CDN -->
+  <script src="https://unpkg.com/htmx.org@1.9.10" integrity="sha384-D1Kt99CQMDuVetoL1lrYwg5t+9QdHe7NLX/SoJYkXDFfX37iInKRy5xLSi8nO7UC" crossorigin="anonymous"></script>
+  
+  <!-- Load SortableJS CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+</head>
+<body hx-headers='js:{"Accept": "text/html"}'>
+
+  <!-- Global Header -->
+  {{if .User}}
+  <header class="app-header glass-panel">
+    <div class="logo">
+      <div class="logo-icon"></div>
+      Trello-lite
+    </div>
+    
+    <div style="flex: 1; max-width: 320px; margin: 0 2rem; position: relative;">
+      <input type="text" id="global-search" name="q" placeholder="Search cards, boards..." 
+             hx-get="/search" 
+             hx-trigger="keyup[target.value.length > 2] changed delay:500ms"
+             hx-target="#search-results-modal-container"
+             style="padding: 0.4rem 0.8rem; font-size: 0.8rem; border-radius: 20px;">
+      <div id="search-results-modal-container"></div>
+    </div>
+
+    <div class="user-nav" style="display: flex; align-items: center; gap: 1rem;">
+      <span class="user-email">Logged in as: <strong>{{.User.Email}}</strong></span>
+      
+      <!-- Notifications Bell container loaded dynamically -->
+      <div id="notifications-bell-container" style="position: relative; display: inline-block;" hx-get="/notifications" hx-trigger="load">
+      </div>
+
+      <a href="/my-tasks" class="btn btn-secondary" style="padding: 0.5rem 1rem;">My Tasks</a>
+      <a href="/dashboard" class="btn btn-secondary" style="padding: 0.5rem 1rem;">Dashboard</a>
+      <button hx-post="/logout" hx-target="body" hx-push-url="true" class="btn btn-danger" style="padding: 0.5rem 1rem;">Logout</button>
+    </div>
+  </header>
+  {{end}}
+
+  <main style="flex: 1; display: flex; flex-direction: column;">
+    {{template "content" .}}
+  </main>
+
+  <script>
+    // Intercept all HTMX requests to inject the CSRF Token header
+    document.addEventListener('htmx:configRequest', function(evt) {
+      const meta = document.querySelector('meta[name="csrf-token"]');
+      if (meta) {
+        evt.detail.headers['X-CSRF-Token'] = meta.getAttribute('content');
+      }
+    });
+
+    // Handle 401 Unauthorized globally for HTMX requests to redirect to login
+    document.addEventListener('htmx:responseError', function(evt) {
+      if (evt.detail.xhr.status === 401) {
+        window.location.href = '/login';
+      }
+    });
+  </script>
+</body>
+</html>
+{{end}}
